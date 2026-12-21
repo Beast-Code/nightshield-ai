@@ -16,7 +16,7 @@ This repository contains the TypeScript and Future AGI Omega 1.8.3 foundation, n
 Use Node.js 22.18 or newer in the 22.x line, npm, Git, and a trusted local Docker Engine running Linux containers. The tested Windows setup uses Docker Desktop with WSL2. Run as a non-root user with Docker access. No model or GitHub credentials are required for the demo.
 
 ```sh
-npm ci
+npm ci --ignore-scripts
 npm start
 npm run sandbox:build
 npm run sandbox:smoke
@@ -54,7 +54,7 @@ Before release, run the eval, simulation, workflow and framework checks and revi
 
 ## Continuous integration and SonarQube Cloud
 
-`npm ci` installs the pinned Omega CLI, Vitest and V8 provider. `npm test` needs no Docker daemon or credentials. `npm run coverage` writes `coverage/lcov.info`. After building the image, set `NIGHTSHIELD_DOCKER_TEST=1` for the coverage command to include the native smoke test as CI does. The host report does not instrument code executing inside Linux containers. The smoke test expects Docker in `/usr/bin` or `/usr/local/bin` on Unix, or the standard system or per-user Docker Desktop location on Windows.
+`npm ci --ignore-scripts` installs the pinned Omega CLI, Vitest and V8 provider without running dependency lifecycle scripts. `npm test` needs no Docker daemon or credentials. `npm run coverage` writes `coverage/lcov.info`. After building the image, set `NIGHTSHIELD_DOCKER_TEST=1` for the coverage command to include the native smoke test as CI does. The host report does not instrument code executing inside Linux containers. The smoke test expects Docker in `/usr/bin` or `/usr/local/bin` on Unix, or the standard system or per-user Docker Desktop location on Windows.
 
 `.github/workflows/quality.yml` validates pushes and pull requests targeting `main` on Ubuntu. Only main pushes and trusted same-repository PRs (not Dependabot) use the repository Actions secret `SONAR_TOKEN` in the pinned scan step. Fork and Dependabot PRs run validation without a Cloud verdict; review them on a trusted branch before merging. Do not use `pull_request_target` to execute contributions. Keep automatic analysis off. The scanner waits up to 300 seconds for the project's Sonar way gate. A failed gate fails CI; a failed push check does not roll back a branch.
 

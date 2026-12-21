@@ -25,7 +25,7 @@ jobs:
         with:
           node-version: '22.24.0'
           package-manager-cache: false
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm run validate
       - run: npm run validate:workflow
