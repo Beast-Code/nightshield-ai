@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "availableSecrets": [],
+  "receipts": {
+    "workflowRun": false,
+    "evalResult": false,
+    "simulationResult": false,
+    "release": false
+  },
+  "notes": ["Record receipt references and variable names only. Never store secret values."]
+}

@@ -1,0 +1,38 @@
+{
+  "candidates": [
+    {
+      "description": "Baseline candidate generated from a code-first Omega agent.",
+      "id": "nightshield-ai-baseline",
+      "metadata": {
+        "omega": {
+          "framework": {
+            "agentId": "nightshield-ai",
+            "bundleId": "nightshield-ai-framework",
+            "role": "baseline"
+          }
+        }
+      },
+      "spec": "../agents/nightshield-ai.json"
+    }
+  ],
+  "constraints": {
+    "maxFailedScenarios": 0,
+    "maxFailedSuites": 0,
+    "minImprovement": 0,
+    "minScore": 1,
+    "requireAllPassed": true
+  },
+  "evalSuites": [
+    "../evals/nightshield-ai-framework-nightshield-ai-agent-eval.json"
+  ],
+  "id": "nightshield-ai-framework-nightshield-ai-agent-optimization",
+  "metadata": {
+    "omega": {
+      "framework": {
+        "agentId": "nightshield-ai",
+        "bundleId": "nightshield-ai-framework",
+        "optimizer": "agent"
+      }
+    }
+  }
+}
