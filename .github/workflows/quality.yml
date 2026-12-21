@@ -1,0 +1,49 @@
+name: NightShield quality
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: NightShield validation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.24.0'
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run validate
+      - run: npm run validate:workflow
+      - run: npm run framework
+      - run: npm run sandbox:build
+      - name: Vitest, Omega Docker smoke and LCOV
+        env:
+          NIGHTSHIELD_DOCKER_TEST: '1'
+        run: |
+          npm run coverage
+          test -s coverage/lcov.info
+      # Never use pull_request_target or give a fork/Dependabot job scanner credentials.
+      - name: SonarQube Cloud and required quality gate
+        if: >-
+          github.event_name == 'push' ||
+          (github.event.pull_request.head.repo.full_name == github.repository &&
+           github.event.pull_request.user.login != 'dependabot[bot]' &&
+           github.actor != 'dependabot[bot]')
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

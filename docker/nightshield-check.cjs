@@ -1,8 +1,9 @@
 #!/usr/local/bin/node
 // The SDK allowlist matches programs, not arguments. Never forward user options to a shell or npm.
 const { execFileSync } = require('node:child_process');
-const { existsSync, readFileSync, writeFileSync } = require('node:fs');
-const { hostname, networkInterfaces } = require('node:os');
+const { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } = require('node:fs');
+const { hostname, networkInterfaces, tmpdir } = require('node:os');
+const { join } = require('node:path');
 const assert = require('node:assert/strict');
 
 const [operation, ...extra] = process.argv.slice(2);
@@ -21,12 +22,14 @@ if (operation === 'probe') {
     assert.equal(existsSync(path), false, `Unexpected mount: ${path}`);
   }
   assert.throws(() => writeFileSync('/opt/nightshield/forbidden', ''), { code: 'EROFS' });
-  assert.equal(existsSync('/tmp/previous-container'), false);
-  writeFileSync('/tmp/previous-container', 'ephemeral');
+  // A private, atomically created directory is the marker; never follow a shared filename.
+  const prefix = 'nightshield-probe-';
+  assert(!readdirSync(tmpdir()).some(name => name.startsWith(prefix)));
+  mkdtempSync(join(tmpdir(), prefix));
   const nonce = readFileSync('input.txt', 'utf8');
   writeFileSync('receipt.txt', nonce);
   console.log(JSON.stringify({ container: hostname(), nonce, uid: process.getuid(), node: process.version,
-    npm: version('npm'), git: version('git'), vitest: version('/opt/nightshield/node_modules/.bin/vitest') }));
+    npm: version('/usr/local/bin/npm'), git: version('/usr/bin/git'), vitest: version('/opt/nightshield/node_modules/.bin/vitest') }));
 } else if (operation === 'test') {
   execFileSync('/opt/nightshield/node_modules/.bin/vitest', ['run', '--globals', '--maxWorkers=1'], { stdio: 'inherit' });
 } else {

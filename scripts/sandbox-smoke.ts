@@ -10,16 +10,11 @@ import {
 } from '@future-agi/omega-core';
 import agent from '../omega.agent.json' with { type: 'json' };
 
-const command = 'nightshield-check';
-const policy = parseAgentSpec(agent).sandbox;
-// Fail before contacting Docker on any unexpected environment, mount or permission setting.
-assert.deepEqual(policy, {
-  mode: 'docker', image: 'localhost/nightshield-sandbox:1', root: '.omega/workspace',
-  network: 'none', timeoutMs: 60000, maxOutputBytes: 65536, inheritEnv: false,
-  commandAllowlist: [command],
-});
-assert(policy?.image && policy.root);
-const image = execFileSync('docker', ['image', 'inspect', '--format', '{{.Id}} {{.Config.User}}', policy.image],
+import { command, dockerPath, verifiedPolicy, verifyReceipt, verifyTrace } from './sandbox-validation.js';
+
+const policy = verifiedPolicy(parseAgentSpec(agent).sandbox);
+const dockerExecutable = dockerPath();
+const image = execFileSync(dockerExecutable, ['image', 'inspect', '--format', '{{.Id}} {{.Config.User}}', policy.image],
   { encoding: 'utf8' }).trim();
 assert.match(image, /^sha256:[a-f0-9]{64} node$/, 'Build the non-root test image first');
 
@@ -33,7 +28,7 @@ await mkdir(state);
 const job = await mkdtemp(join(resolve(policy.root), 'smoke-'));
 const workspace = join(job, 'workspace');
 // Only a new, disposable leaf is mounted. Never expose sibling jobs, SQLite files or traces.
-const sandbox = new DockerSandbox({ ...policy, image: image.split(' ')[0], root: workspace, memory: '512m', cpus: 1 });
+const sandbox = new DockerSandbox({ ...policy, dockerExecutable, image: image.split(' ')[0], root: workspace, memory: '512m', cpus: 1 });
 const database = join(state, 'state.sqlite');
 const traceFile = join(state, 'trace.json');
 const startedAt = new Date().toISOString();
@@ -43,11 +38,8 @@ async function probe() {
   const result = await sandbox.run({ command, args: ['probe'] });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.timedOut, false);
-  assert.equal(result.timeoutMs, policy?.timeoutMs);
-  const receipt = JSON.parse(result.stdout);
-  assert.equal(receipt.nonce, nonce);
-  assert.match(receipt.container, /^[0-9a-f]{12}$/);
-  assert.equal(await sandbox.readFile('receipt.txt'), nonce);
+  assert.equal(result.timeoutMs, policy.timeoutMs);
+  const receipt = verifyReceipt(result.stdout, nonce, await sandbox.readFile('receipt.txt'));
   console.log(receipt);
   return receipt;
 }
@@ -107,19 +99,16 @@ async function smoke() {
     assert.equal(run.status, 'succeeded');
     assert((await memory.list('workspace')).some(r => r.id === saved.memoryId && r.content.includes(saved.first)));
     const events = await new FileTraceSink(traceFile).list(saved.traceId);
-    assert(events.some(e => e.kind === 'workflow.finished' && e.runId === saved.runId && Date.parse(e.timestamp)));
+    verifyTrace(events, saved);
     const report = { ...saved, second: second.container, image, startedAt, finishedAt: new Date().toISOString(),
       rejected: ['sh', 'cwd traversal', 'file traversal'], deniedExit: denied.exitCode, testExit: tests.exitCode, traceEvents: events.length };
     await writeFile(join(state, 'result.json'), JSON.stringify(report, null, 2));
     console.log('Sandbox and reopened stores verified', report);
+    return report;
   } finally {
     memory.close();
     store.close();
   }
 }
 
-try {
-  await smoke();
-} finally {
-  await rm(job, { recursive: true, force: true });
-}
+export const report = await smoke().finally(() => rm(job, { recursive: true, force: true }));

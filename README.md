@@ -13,7 +13,7 @@ This repository contains the TypeScript and Future AGI Omega 1.8.3 foundation, n
 
 ## Run locally
 
-Use Node.js 22.18 or newer in the 22.x line, npm, Git, the Omega CLI 1.8.3 (`@future-agi/omega`), and a trusted local Docker Engine running Linux containers. The tested Windows setup uses Docker Desktop with WSL2. Run as a non-root user with Docker access. No model or GitHub credentials are required for the demo.
+Use Node.js 22.18 or newer in the 22.x line, npm, Git, and a trusted local Docker Engine running Linux containers. The tested Windows setup uses Docker Desktop with WSL2. Run as a non-root user with Docker access. No model or GitHub credentials are required for the demo.
 
 ```sh
 npm ci
@@ -29,8 +29,10 @@ The image build uses only `docker/` as its context. The digest-pinned Node 22 Bo
 ```sh
 npm run typecheck
 npm run validate
-omega workflow validate omega.workflow.json --json
+npm run validate:workflow
 npm run framework
+npm test
+npm run coverage
 ```
 
 `npm run workflow` runs the **generated** Echo workflow with an approval step. The starter eval and simulation check Echo responses, not regression accuracy. `npm run check:scaffold` intentionally fails while tool stubs remain; it also guards packaging. A valid framework bundle is not a production release.
@@ -50,9 +52,17 @@ Start with `.omega/first-run.json`. On a new checkout, copy `.omega/first-run-ev
 
 Before release, run the eval, simulation, workflow and framework checks and review the evidence. The generated external-action warning is not itself an enforced approval policy. External publication needs explicit approval.
 
+## Continuous integration and SonarQube Cloud
+
+`npm ci` installs the pinned Omega CLI, Vitest and V8 provider. `npm test` needs no Docker daemon or credentials. `npm run coverage` writes `coverage/lcov.info`. After building the image, set `NIGHTSHIELD_DOCKER_TEST=1` for the coverage command to include the native smoke test as CI does. The host report does not instrument code executing inside Linux containers. The smoke test expects Docker in `/usr/bin` or `/usr/local/bin` on Unix, or the standard system or per-user Docker Desktop location on Windows.
+
+`.github/workflows/quality.yml` validates pushes and pull requests targeting `main` on Ubuntu. Only main pushes and trusted same-repository PRs (not Dependabot) use the repository Actions secret `SONAR_TOKEN` in the pinned scan step. Fork and Dependabot PRs run validation without a Cloud verdict; review them on a trusted branch before merging. Do not use `pull_request_target` to execute contributions. Keep automatic analysis off. The scanner waits up to 300 seconds for the project's Sonar way gate. A failed gate fails CI; a failed push check does not roll back a branch.
+
+After the first run, configure **Settings → Branches → Add branch protection rule** for `main`. Require pull requests and the **NightShield validation** status check. To require a Cloud verdict even for contributions lacking secrets, also require the SonarQube Cloud check after verifying its exact name on a trusted PR; fork PRs without that check will need a reviewed internal branch. No workflow merges or deploys code.
+
 ## Planned work
 
 - Omega supervisor, historical discovery, investigation, independent verification and reporting agents, with Tirion performing runtime coding.
 - Differential verification across real Git revisions, recovery from supervisor crashes without repeating completed work, and a timestamped six-hour unattended run.
-- GitHub Actions and **SonarQube Cloud** analysis with Vitest coverage, gate enforcement and an Omega feedback loop that routes findings to Tirion for bounded remediation and reverification. No CI or SonarQube project is configured here yet.
+- An Omega feedback loop that routes SonarQube findings to Tirion for bounded remediation and reverification.
 - Evidence-backed morning reports and approval-gated draft pull requests. No automated publishing is implemented.
