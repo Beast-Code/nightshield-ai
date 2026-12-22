@@ -6,14 +6,16 @@ NightShield AI aims to find historical bugs that were fixed without a regression
 
 ## What works today
 
-This repository contains the TypeScript and Future AGI Omega 1.8.3 foundation, not an autonomous regression service. There are two runnable paths:
+This repository contains the TypeScript and Future AGI Omega 1.8.3 foundation, not an autonomous regression service. There are three runnable paths:
 
 - `npm start` runs the generated local Echo agent in `quickstart.ts`. Its three tools in `tools.ts` and their CLI declarations in `omega.capabilities.json` are placeholders. This path does not run Docker or persist memory.
 - `npm run sandbox:smoke` runs a separate Omega workflow over a synthetic fixture. It validates isolated Linux execution, command rejection, Vitest and recovery of stored evidence after replacing containers. It does not call a hosted model or modify an external repository.
 
+- `npm run tirion:demo` is **opt-in and uses provider quota**. A deterministic Omega workflow delegates one test to an authenticated Tirion CLI, then independently checks the file and runs it in Docker. This proves a single controlled fixture, not historical differential testing or an LLM supervisor.
+
 ## Run locally
 
-Use Node.js 22.18 or newer in the 22.x line, npm, Git, and a trusted local Docker Engine running Linux containers. The tested Windows setup uses Docker Desktop with WSL2. Run as a non-root user with Docker access. No model or GitHub credentials are required for the demo.
+Use Node.js 22.18 or newer in the 22.x line, npm, Git, and a trusted local Docker Engine running Linux containers. The tested Windows setup uses Docker Desktop with WSL2. Run as a non-root user with Docker access. The Echo and Docker smoke commands need no model or GitHub credentials.
 
 ```sh
 npm ci --ignore-scripts
@@ -42,7 +44,13 @@ npm run coverage
 - **Omega on the host** owns the workflow, Docker connection, SQLite memory, tool journal, synchronous checkpoints and trace. `omega.agent.json` is the portable source of truth. Keep the workflow, Builder blueprint and `.omega/framework/` bundle synchronized with it.
 - **Docker** runs the `localhost/nightshield-sandbox:1` image as a non-root user. The policy permits only `nightshield-check` (`probe` or `test`), with network disabled, no host environment inheritance, a 60-second timeout and a 64 KiB limit per output stream. Omega uses a read-only root, temporary `/tmp`, dropped capabilities, no new privileges and a 256 PID limit.
 - **Workspace**: Omega mounts the configured root read/write at `/workspace`. The smoke harness narrows `.omega/workspace` to a fresh job directory, resolves the local image ID and sets 512 MiB and one CPU on `DockerSandbox`. Only the synthetic fixture belongs there. Never mount a home directory, Docker socket, `.git`, credentials or runtime state. Do not run untrusted projects with this demonstration harness.
-- **Tirion** is the primary development tool. Runtime delegation to a headless coding worker is planned, not implemented. The worker should use a separate restricted checkout and transfer only reviewed test inputs to the independent verifier. Keep provider authentication out of test containers.
+- **Tirion** is the development tool and opt-in coding worker. After building the image, `npm run tirion:demo -- --preflight` checks Docker and local state without invoking a model. The real command expects an authenticated CLI in the per-user Windows installation or `/usr/local/bin/tirion` on Unix. Only Windows has been verified. Run once per intended provider request; there is no automatic worker retry.
+
+### Bounded coding proof
+
+`npm run tirion:demo` gives the worker an empty disposable directory and the TypeScript fixture as prompt data. It permits only `write_file`, requires sandboxing, uses `fail-on-ask`, and caps the worker at four model requests, 120 seconds and 128 KiB of combined output. The worker is never pointed at the project. Only one regular `eligibility.test.ts` file is accepted. The verifier checks the import and literal assertions for ages 17, 18 and 19 before copying inspected bytes and the trusted function into a separate offline Docker workspace.
+
+Only `status: verified` indicates independent success. `coding.status: completed` alone does not. The ignored `.omega/tirion-evidence/<task-id>/` contains `result.json` and host-side Omega SQLite state. Workspaces are discarded; the receipt retains the file hash, not the source or raw CLI transcript. Treat all local evidence and Tirion session storage as private. CI mocks the worker and never requires its provider credentials.
 
 The smoke test checks host-canary isolation, traversal refusals, nonzero exit and stderr capture, and loopback-only networking. Vitest reads the first container's receipt. A new probe must have a different hostname and no old `/tmp` marker. The harness reopens the host stores and checks memory, checkpoint and trace IDs. It removes the temporary job and retains local evidence under `.omega/sandbox-evidence/<uuid>/` (`state.sqlite`, `trace.json`, and `result.json` on success).
 

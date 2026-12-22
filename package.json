@@ -10,6 +10,7 @@
     "validate:workflow": "omega workflow validate omega.workflow.json --json",
     "sandbox:build": "docker build --pull=false --tag localhost/nightshield-sandbox:1 ./docker",
     "sandbox:smoke": "tsx scripts/sandbox-smoke.ts",
+    "tirion:demo": "tsx scripts/tirion-demo.ts",
     "validate": "omega validate --spec omega.agent.json --json",
     "workflow": "omega workflow run omega.workflow.json --input \"hello\" --json",
     "framework": "omega framework check .omega/framework/nightshield-ai/omega.framework.json --json",
