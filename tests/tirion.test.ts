@@ -57,6 +57,17 @@ it('rejects a forged path or a contaminated job before spawn', async () => {
   });
 });
 
+it('accepts reordered assertions but not a duplicate replacing a boundary', async () => {
+  await withTask(1000, async task => {
+    const path = join(task.workspace, target);
+    const reordered = testSource.replace('18', '20').replace('19', '18').replace('20', '19');
+    await writeFile(path, reordered);
+    expect((await inspectChange(task.workspace)).text).toBe(reordered);
+    await writeFile(path, reordered.replace('19', '18'));
+    await expect(inspectChange(task.workspace)).rejects.toThrow();
+  });
+});
+
 it('rejects extra executable statements even within the permitted file', async () => {
   await withTask(1000, async task => {
     await writeFile(join(task.workspace, target), testSource + '\nprocess.exit(0);');

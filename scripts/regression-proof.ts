@@ -19,7 +19,11 @@ function validateTest(text: string) {
   assert(ts.isStringLiteral(title) && title.text.length > 0 && ts.isArrowFunction(callback) && !callback.parameters.length);
   assert(ts.isBlock(callback.body));
   const actual = callback.body.statements.map(s => s.getText(file).replaceAll(/\s/g, '').replace(/;$/, ''));
-  assert.deepEqual(actual.sort(), [17, 18, 19].map(n => `expect(eligible(${n})).toBe(${n >= 18})`));
+  assert.equal(actual.length, 3);
+  for (const age of [17, 18, 19]) {
+    assert(actual.includes(`expect(eligible(${age})).toBe(${age >= 18})`));
+  }
+  return actual;
 }
 
 export async function inspectChange(workspace: string) {
@@ -29,8 +33,8 @@ export async function inspectChange(workspace: string) {
   const stat = await lstat(path);
   assert(stat.isFile() && stat.nlink === 1 && stat.size > 0 && stat.size <= 4096);
   const text = await readFile(path, 'utf8');
-  validateTest(text);
-  return { text, sha256: createHash('sha256').update(text).digest('hex') };
+  const assertions = validateTest(text);
+  return { text, assertions, sha256: createHash('sha256').update(text).digest('hex') };
 }
 
 export async function verifyChange(text: string, sandbox: DockerSandbox, signal?: AbortSignal) {

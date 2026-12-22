@@ -6,6 +6,7 @@ import {
   createOmega, createWorkflowCheckpointer, defineWorkflow, DockerSandbox, jsonObjectSchema, type JsonObject,
   parseAgentSpec, SqliteMemoryStore, SqliteOmegaDurableTaskJournalStore, SqliteWorkflowRunStore, tool, toolStep,
 } from '@future-agi/omega-core';
+import { coordinate } from './regression-team.js';
 import agent from '../omega.agent.json' with { type: 'json' };
 import { dockerPath, verifiedPolicy } from './sandbox-validation.js';
 import { delegate, target, withTask, type Execution } from './tirion-worker.js';
@@ -34,7 +35,7 @@ export async function preflight() {
   return dockerVerifier();
 }
 
-export async function runDemo(signal?: AbortSignal) {
+export async function runDemo(signal?: AbortSignal, model?: string) {
   const verify = await preflight();
   return withTask(120_000, async task => {
     const started = performance.now();
@@ -50,40 +51,51 @@ export async function runDemo(signal?: AbortSignal) {
     let verification: Awaited<ReturnType<typeof verifyChange>> | undefined;
     let stage = 'coding';
     // Keep raw stdout, source text and absolute paths out of tool and checkpoint payloads.
+    let team: ReturnType<typeof coordinate> | undefined;
     const inputSchema = jsonObjectSchema({});
     const worker = tool({ name: 'tirion_regression', description: 'Write the single fixture regression with Tirion', inputSchema,
-      async execute(_, ctx) {
+      async execute(_, ctx): Promise<JsonObject> {
+        if (team && team.state.next !== 'worker') return { skipped: true };
         coding = await delegate(task, signal ?? ctx.signal);
+        team?.worker(coding);
         return { ...coding };
       } });
     const verifier = tool({ name: 'verify_regression', description: 'Inspect the diff and run offline Vitest', inputSchema,
       async execute(_, ctx): Promise<JsonObject> {
-        if (coding?.status !== 'completed' || signal?.aborted) return { skipped: true };
+        if (coding?.status !== 'completed' || signal?.aborted || (team && team.state.next !== 'verification')) return { skipped: true };
         stage = 'inspection';
         try { change = await inspectChange(task.workspace); }
-        catch { return { rejected: true }; }
+        catch { team?.stop('rejected', 'inspection'); return { rejected: true }; }
         stage = 'docker';
         try { verification = await verify(change.text, signal ?? ctx.signal); }
-        catch { return { failed: true }; }
-        return { ...verification, sha256: change.sha256, file: target };
+        catch { team?.stop('failed', 'docker'); return { failed: true }; }
+        await team?.review(change.assertions, change.sha256, verification);
+        return { ...verification, sha256: change.sha256, file: target, decision: team?.state.decisions.verification ?? null };
       } });
     try {
-      const app = createOmega({ memory, journal: { store: journal, runId: task.id } });
-      const workflow = defineWorkflow({ name: 'Tirion regression proof', steps: [
+      const app = createOmega({ memory, askAgents: false, journal: { store: journal, runId: task.id } });
+      if (model !== undefined) team = coordinate(app, task, model, signal);
+      const workflow = defineWorkflow({ name: team ? 'NightShield regression team' : 'Tirion regression proof', steps: [
+        ...(team?.before ?? []),
         toolStep('code', worker, { arguments: {} }), toolStep('verify', verifier, { arguments: {} }),
+        ...(team ? [team.reporting] : []),
       ] });
       const run = await app.runWorkflow(workflow, { taskId: task.id, instruction: task.instruction, file: target }, {
         threadId: task.id, checkpointer: createWorkflowCheckpointer({ store, durability: 'sync' }),
       });
       const checkpoint = run.checkpoints.at(-1)?.id;
       const persisted = await store.get(run.id);
-      const passed = !signal?.aborted && run.status === 'succeeded' && verification?.passed && checkpoint &&
+      const durable = !signal?.aborted && run.status === 'succeeded' && checkpoint &&
         persisted?.run.checkpoints.some(c => c.id === checkpoint);
+      const outcome = team ? team.state.status : 'verified';
+      const complete = !team || (team.state.next === 'done' && team.state.decisions.reporting);
+      const status = durable && complete && (outcome !== 'verified' || verification?.passed) ? outcome : 'failed';
       const report = {
         taskId: task.id, runId: run.id, traceId: run.traceId, checkpoint, startedAt,
         durationMs: Math.round(performance.now() - started), coding: coding ?? null,
         changedFiles: change ? [target] : [], sha256: change?.sha256 ?? null,
-        verification: verification ?? null, status: passed ? 'verified' : 'failed', stage,
+        verification: verification ?? null, status, stage: team?.state.reason ?? stage,
+        ...(team && { team: team.receipt() }),
       };
       await writeFile(join(state, 'result.json'), JSON.stringify(report, null, 2), { flag: 'wx', mode: 0o600 });
       await memory.put({ scope: 'workspace', workspaceId: task.id, kind: 'episodic', tags: ['regression-proof'],
